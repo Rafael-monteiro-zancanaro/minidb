@@ -1,14 +1,22 @@
-use std::fs::{File, OpenOptions};
+use std::{
+    fs::{File, OpenOptions},
+    ops::DerefMut,
+};
 
-use crate::types::ReadOperationProps;
+use crate::{
+    contexts::{Context, types::ById},
+    types::props::{DeleteOperationProps, ReadOperationProps, WriteOperationProps},
+};
+
 mod actions;
+mod contexts;
 mod types;
 
 enum Operation {
-    Read(types::ReadOperationProps),
-    Write(types::WriteOperationProps),
-    Insert(types::WriteOperationProps),
-    Delete(types::DeleteOperationProps),
+    Read(ReadOperationProps),
+    Write(WriteOperationProps),
+    Insert(WriteOperationProps),
+    Delete(DeleteOperationProps),
 }
 
 fn operation(file: &mut File) {
@@ -26,12 +34,7 @@ fn operation(file: &mut File) {
             panic!("Not implemented.")
         }
         "g" => {
-            let mut id_buffer = String::new();
-            println!("🔎 Which id? ");
-            std::io::stdin().read_line(&mut id_buffer).unwrap();
-            let id = id_buffer.trim();
-            println!("id = {id}");
-            let result = actions::find_by_id(file, types::ReadOperationProps::from(id));
+            let result = actions::find(ById::default(), file);
             if let Some(reg) = result {
                 println!("✅ Found: {:?}", reg.to_string());
             } else {
