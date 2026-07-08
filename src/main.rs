@@ -42,7 +42,12 @@ fn operation(file: &mut File) {
             }
         }
         "d" => {
-            panic!("Not implemented.")
+            let result = actions::delete(ById::default(), file);
+            if let Some(()) = result {
+                println!("✅ deleted");
+            } else {
+                println!("❌ Not found.");
+            }
         }
         _ => unreachable!(),
     }

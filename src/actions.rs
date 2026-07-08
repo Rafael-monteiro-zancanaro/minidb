@@ -1,14 +1,18 @@
 use std::{
     fs::File,
-    io::{ErrorKind, Read, Seek, SeekFrom},
+    io::{ErrorKind, Read, Seek, SeekFrom, Write},
     panic,
 };
 
 use crate::{
     contexts,
     types::{
-        self, RegisterState, fragmentation::Fragmentation, props::ReadOperationProps,
-        register::Register, traits::FromBytes,
+        self, RegisterState,
+        fragmentation::Fragmentation,
+        props::ReadOperationProps,
+        register::Register,
+        snapshot::Snapshot,
+        traits::{FromBytes, ToSnapshot},
     },
 };
 
@@ -43,8 +47,12 @@ fn walk_by_file(file: &mut File) -> Result<types::RegisterState, ErrorKind> {
     }
 
     if reg_buff.contains(&b'*') {
-        let frag = Fragmentation::from_bytes(&reg_buff);
-        return Ok(RegisterState::Removed(frag));
+        // FIXME: Fragmentation isnt being handled correctly
+        // let frag = Fragmentation::from_bytes(&reg_buff);
+        return Ok(RegisterState::Removed(Fragmentation {
+            next_offset: None,
+            size: register_length,
+        }));
     }
     let register = Register::from_bytes(&reg_buff);
     Ok(RegisterState::Valid(register))
@@ -58,6 +66,37 @@ pub fn find(context: contexts::types::ById, file: &mut File) -> Option<Register>
             RegisterState::Valid(reg) => {
                 if reg.id == id {
                     return Some(reg);
+                }
+            }
+            RegisterState::Removed(_) => {
+                continue;
+            }
+        }
+    }
+    return None;
+}
+
+fn mark_as_removed(snapshot: Snapshot, file: &mut File) {
+    let mut removed_reg_buff = Vec::new();
+    let filler = vec![b'\0'; (snapshot.size - 4) as usize];
+    removed_reg_buff.push(b'*');
+    removed_reg_buff.extend_from_slice(&(-1_i32).to_be_bytes());
+    removed_reg_buff.extend_from_slice(&filler);
+    file.seek(std::io::SeekFrom::Start(snapshot.abs_offset))
+        .unwrap();
+    file.write_all(&mut removed_reg_buff).unwrap();
+}
+
+pub fn delete(context: contexts::types::ById, file: &mut File) -> Option<()> {
+    let id = context.id;
+    jump_over_led_head_offset(file);
+    while let Ok(reg_type) = walk_by_file(file) {
+        match reg_type {
+            RegisterState::Valid(reg) => {
+                if reg.id == id {
+                    println!("Encontrou algo: {:?}", reg);
+                    mark_as_removed(reg.to_snapshot(file), file);
+                    return Some(());
                 }
             }
             RegisterState::Removed(_) => {

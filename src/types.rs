@@ -5,12 +5,20 @@ pub enum RegisterState {
 }
 
 pub mod traits {
+    use std::fs::File;
+
+    use crate::types::snapshot::Snapshot;
+
     pub trait ToBytes {
         fn to_bytes(&self) -> Vec<u8>;
     }
 
     pub trait FromBytes {
         fn from_bytes(bytes: &[u8]) -> Self;
+    }
+
+    pub trait ToSnapshot {
+        fn to_snapshot(&self, file: &mut File) -> Snapshot;
     }
 }
 
@@ -49,6 +57,15 @@ pub mod props {
     }
 }
 
+pub mod snapshot {
+    use crate::types::register::Register;
+    pub struct Snapshot {
+        pub abs_offset: u64,
+        pub from: Register,
+        pub size: u16,
+    }
+}
+
 pub mod register {
     #[derive(Debug, Clone)]
     pub struct Register {
@@ -62,7 +79,12 @@ pub mod register {
     }
 
     pub mod actions {
-        use crate::types::{props, register::Register, traits};
+        use std::{
+            fs::File,
+            io::{Seek, SeekFrom},
+        };
+
+        use crate::types::{props, register::Register, snapshot::Snapshot, traits};
         impl From<&str> for props::ReadOperationProps {
             fn from(id: &str) -> Self {
                 Self {
@@ -105,6 +127,18 @@ pub mod register {
                     self.duration,
                     self.cast
                 );
+            }
+        }
+        impl traits::ToSnapshot for Register {
+            fn to_snapshot(&self, file: &mut File) -> Snapshot {
+                let register_size = self.to_string().len();
+                let current_pos =
+                    file.seek(SeekFrom::Current(0)).unwrap() - (register_size + 1) as u64;
+                return Snapshot {
+                    abs_offset: current_pos,
+                    from: self.clone(),
+                    size: register_size as u16,
+                };
             }
         }
     }
@@ -157,7 +191,10 @@ pub mod fragmentation {
         impl traits::FromBytes for Fragmentation {
             fn from_bytes(bytes: &[u8]) -> Self {
                 let as_str = String::from_utf8_lossy(bytes);
+                println!("Raw fragmentation: [{}]", as_str);
                 let parts: Vec<&str> = as_str.split('*').collect();
+                println!("Parts at 0: [{}]", parts[0]);
+                println!("Parts at 1: [{}]", parts[1].parse::<i32>().unwrap());
                 let size = parts[0].parse().unwrap();
                 let next_offset = if parts[1] == "-1" {
                     None
